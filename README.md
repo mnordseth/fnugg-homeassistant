@@ -2,8 +2,12 @@
 
 Snow, weather, and lift and slope status for Norwegian ski resorts, from the open [fnugg.no](https://fnugg.no) API (`api.fnugg.no`). It works for every resort listed on fnugg, more than 120 of them.
 
+<a href="https://fnugg.no"><img src="custom_components/fnugg/brand/logo.png" alt="fnugg" height="48"></a>
+
 > Vær- og føredata er levert av fnugg, Yr, Meteorologisk institutt og NRK.
 > ([fnugg's terms for using the data](https://fnugg.no/artikler/api/))
+
+This is an unofficial integration, not made by or affiliated with fnugg. The fnugg name and logo belong to fnugg and are used here only to show where the data comes from.
 
 ## Install
 
@@ -33,7 +37,7 @@ Entity ids start with the resort's name, written below as `<resort>` (for exampl
 
 Also available but disabled by default: new snow this week, wind direction, precipitation, pressure, season opening and closing dates.
 
-The data refreshes every 30 minutes. Lifts and slopes are read when the integration starts, so reload it if the resort adds new ones.
+The integration shows the fnugg icon in Home Assistant 2026.3 and later. The data refreshes every 30 minutes. Lifts and slopes are read when the integration starts, so reload it if the resort adds new ones.
 
 ## Example automation
 
@@ -65,4 +69,4 @@ The tests use a real resort response from the API, saved in `tests/fixtures/`.
 
 ## License
 
-The code is under the [MIT License](LICENSE). The data it shows belongs to fnugg and its sources, and is covered by [fnugg's terms](https://fnugg.no/artikler/api/), not by this license.
+The code is under the [MIT License](LICENSE). The fnugg logo in `custom_components/fnugg/brand/` is not covered by it. The data it shows belongs to fnugg and its sources, and is covered by [fnugg's terms](https://fnugg.no/artikler/api/), not by this license.
