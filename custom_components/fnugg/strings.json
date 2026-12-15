@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add a ski resort from fnugg",
-        "description": "Type the resort's name (or part of it), or its fnugg id. Gausta is 14.",
+        "description": "Type the resort's name (or part of it), or its fnugg id.",
         "data": { "resort": "Resort name or id" }
       },
       "pick": {

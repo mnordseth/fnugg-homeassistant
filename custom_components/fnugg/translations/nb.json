@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Legg til et skianlegg fra fnugg",
-        "description": "Skriv navnet på anlegget (eller en del av det), eller fnugg-id-en. Gausta er 14.",
+        "description": "Skriv navnet på anlegget (eller en del av det), eller fnugg-id-en.",
         "data": { "resort": "Anleggsnavn eller id" }
       },
       "pick": {
