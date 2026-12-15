@@ -58,3 +58,7 @@ uv venv --python 3.13 && uv pip install -r requirements_test.txt
 ```
 
 The tests use a real Gausta response saved in `tests/fixtures/gausta.json`.
+
+## License
+
+The code is under the [MIT License](LICENSE). The data it shows belongs to fnugg and its sources, and is covered by [fnugg's terms](https://fnugg.no/artikler/api/), not by this license.
