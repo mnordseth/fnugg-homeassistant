@@ -92,8 +92,9 @@ class RunSensor(FnuggEntity, BinarySensorEntity):
         else:
             self._attr_device_class = BinarySensorDeviceClass.OPENING
             self._attr_icon = "mdi:ski"
-            # 40+ slopes per resort is a lot of entities; opt in per slope.
-            self._attr_entity_registry_enabled_default = False
+        # A resort can have dozens of lifts and slopes, and the "Lifts open" and
+        # "Slopes open" sensors already list them: opt in to the ones you want.
+        self._attr_entity_registry_enabled_default = False
 
     def _run(self) -> Run | None:
         data = self.coordinator.data

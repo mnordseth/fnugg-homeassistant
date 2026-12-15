@@ -32,8 +32,10 @@ Entity ids start with the resort's name, written below as `<resort>` (for exampl
 | `sensor.<resort>_last_report` | When the resort last reported |
 | `binary_sensor.<resort>_open` | Whether the resort is open. Attributes include opening hours and the slope map |
 | `binary_sensor.<resort>_powder_alarm` | fnugg's powder alarm |
-| `binary_sensor.<resort>_<lift>` | One per lift (running / not running) |
+| `binary_sensor.<resort>_<lift>` | One per lift (running / not running). **Disabled by default**: enable the ones you care about |
 | `binary_sensor.<resort>_<slope>` | One per slope (open / closed). **Disabled by default**: enable the ones you care about |
+
+To enable a lift or slope sensor, open the resort's device page, find it under the hidden entities, and turn it on.
 
 Also available but disabled by default: new snow this week, wind direction, precipitation, pressure, season opening and closing dates.
 

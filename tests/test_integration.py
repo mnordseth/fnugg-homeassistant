@@ -92,8 +92,6 @@ async def test_entities(hass: HomeAssistant, aioclient_mock, gausta_json):
     assert state("sensor.gausta_skisenter_last_report").state == "2026-12-15T06:45:26+00:00"
     assert state("binary_sensor.gausta_skisenter_open").state == "on"
     assert state("binary_sensor.gausta_skisenter_powder_alarm").state == "off"
-    assert state("binary_sensor.gausta_skisenter_a_lilleputt").state == "on"
-    assert state("binary_sensor.gausta_skisenter_c_utsikten").state == "off"
     assert state("sensor.gausta_skisenter_temperature").attributes["attribution"] == ATTRIBUTION
 
     weather = state("weather.gausta_skisenter")
@@ -108,11 +106,24 @@ async def test_entities(hass: HomeAssistant, aioclient_mock, gausta_json):
     assert days[0]["precipitation"] == 3.4
 
     reg = er.async_get(hass)
-    slope = reg.async_get("binary_sensor.gausta_skisenter_1_hotellbakken")
-    assert slope is not None and slope.disabled_by is er.RegistryEntryDisabler.INTEGRATION
-    lift_entities = [e for e in er.async_entries_for_config_entry(reg, entry.entry_id)
-                     if e.unique_id.startswith("14_lift_")]
-    assert len(lift_entities) == 13
+    runs = [e for e in er.async_entries_for_config_entry(reg, entry.entry_id)
+            if e.unique_id.startswith(("14_lift_", "14_slope_"))]
+    assert len([e for e in runs if e.unique_id.startswith("14_lift_")]) == 13
+    assert len(runs) == 13 + 46
+    assert all(e.disabled_by is er.RegistryEntryDisabler.INTEGRATION for e in runs)
+    assert hass.states.get("binary_sensor.gausta_skisenter_a_lilleputt") is None
+
+    # Once the user enables them, lift and slope sensors report their status.
+    for eid in ("binary_sensor.gausta_skisenter_a_lilleputt",
+                "binary_sensor.gausta_skisenter_c_utsikten",
+                "binary_sensor.gausta_skisenter_1_hotellbakken"):
+        reg.async_update_entity(eid, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert state("binary_sensor.gausta_skisenter_a_lilleputt").state == "on"
+    assert state("binary_sensor.gausta_skisenter_c_utsikten").state == "off"
+    hotell = state("binary_sensor.gausta_skisenter_1_hotellbakken")
+    assert hotell.state == "on" and hotell.attributes["difficulty"] == "red"
 
     assert await hass.config_entries.async_unload(entry.entry_id)
 
