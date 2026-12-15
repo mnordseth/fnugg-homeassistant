@@ -41,9 +41,12 @@ class FnuggCoordinator(DataUpdateCoordinator[Resort]):
         # Snowfall history is a second request; if only it fails, keep the
         # rest of the data and leave the snowfall sensors unknown.
         try:
-            resort.snowfall = await self.client.get_snowfall(
-                self.resort_id, resort.weather_zone
+            snowfall = await self.client.get_snowfall(
+                self.resort_id, list(resort.zones) or [resort.main_zone]
             )
         except FnuggError as err:
             _LOGGER.debug("Snowfall history for %s unavailable: %s", self.resort_id, err)
+        else:
+            for name, zone in resort.zones.items():
+                zone.snowfall = snowfall.get(name)
         return resort

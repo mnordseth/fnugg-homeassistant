@@ -65,7 +65,7 @@ class Forecast:
 
 @dataclass(slots=True)
 class Snowfall:
-    """New-snow history from the resort's daily weather reports."""
+    """New-snow history for one zone, from the resort's daily weather reports."""
 
     last_week: float | None  # cm, same as "Siste uke" on fnugg.no
     last_five_months: float | None  # cm
@@ -74,13 +74,17 @@ class Snowfall:
 
     @classmethod
     def from_api(cls, data: dict[str, Any], zone: str) -> Snowfall:
-        """Build from /search?type=weather_report for one resort."""
+        """Build from /search?type=weather_report for one resort and zone.
+
+        If the reports carry a single zone under another name, use it; never
+        borrow another zone's numbers when the resort reports several.
+        """
         aggs = data.get("aggregations") or {}
 
         def total(key: str) -> float | None:
             buckets = ((aggs.get(key) or {}).get("zone") or {}).get("buckets") or []
             bucket = next((b for b in buckets if b.get("key") == zone), None)
-            if bucket is None and buckets:
+            if bucket is None and len(buckets) == 1:
                 bucket = buckets[0]
             return _num(((bucket or {}).get("sum") or {}).get("value"))
 
@@ -88,7 +92,7 @@ class Snowfall:
             h.get("_source") or {} for h in ((data.get("hits") or {}).get("hits") or [])
         ]
         zones = {r.get("zone") for r in reports}
-        if zone in zones:
+        if zone in zones or len(zones) > 1:
             reports = [r for r in reports if r.get("zone") == zone]
         latest: tuple[datetime, float] | None = None
         for r in reports:
@@ -103,6 +107,59 @@ class Snowfall:
             last_snowfall=latest[0] if latest else None,
             last_snowfall_amount=latest[1] if latest else None,
         )
+
+
+@dataclass(slots=True)
+class Zone:
+    """Current conditions for one weather zone ("top" or "bottom").
+
+    fnugg's "combined" report: the resort's own report merged with yr.no.
+    """
+
+    snow_depth_slope: float | None
+    snow_depth_terrain: float | None
+    snow_today: float | None
+    temperature: float | None
+    temp_low: float | None
+    temp_high: float | None
+    wind_speed: float | None
+    wind_bearing: float | None
+    wind_description: str | None
+    precipitation: float | None
+    pressure: float | None
+    symbol: str | None
+    condition_description: str | None
+    powder_alarm: bool
+    reporter: str | None
+    report_updated: datetime | None
+    snowfall: Snowfall | None = None  # filled in separately, see get_snowfall
+
+    @classmethod
+    def from_api(cls, now: dict[str, Any]) -> Zone:
+        snow = now.get("snow") or {}
+        temp = now.get("temperature") or {}
+        wind = now.get("wind") or {}
+        return cls(
+            snow_depth_slope=_num(snow.get("depth_slope")),
+            snow_depth_terrain=_num(snow.get("depth_terrain")),
+            snow_today=_num(snow.get("today")),
+            temperature=_num(temp.get("value")),
+            temp_low=_num(temp.get("minTemperature")),
+            temp_high=_num(temp.get("maxTemperature")),
+            wind_speed=_num(wind.get("mps")),
+            wind_bearing=_num(wind.get("degree")),
+            wind_description=wind.get("speed") or None,
+            precipitation=_num(now.get("precipitation")),
+            pressure=_num(now.get("pressure")),
+            symbol=(now.get("symbol") or {}).get("name") or None,
+            condition_description=now.get("condition_description") or None,
+            powder_alarm=bool(now.get("powder_alarm")),
+            reporter=now.get("reporter") or None,
+            report_updated=_parse_dt(now.get("last_updated")),
+        )
+
+
+EMPTY_ZONE = Zone.from_api({})
 
 
 @dataclass(slots=True)
@@ -124,30 +181,22 @@ class Resort:
     lifts_count: int
     slopes_open: int
     slopes_count: int
-    # Current conditions ("combined": resort's own report merged with yr.no).
-    snow_depth_slope: float | None
-    snow_depth_terrain: float | None
-    snow_today: float | None
-    snow_week: float | None
-    snow_season: float | None
-    temperature: float | None
-    temp_low: float | None
-    temp_high: float | None
-    wind_speed: float | None
-    wind_bearing: float | None
-    wind_description: str | None
-    precipitation: float | None
-    pressure: float | None
-    symbol: str | None
-    condition_description: str | None
-    powder_alarm: bool
-    reporter: str | None
-    report_updated: datetime | None
     last_updated: datetime | None
     slope_map_url: str | None
-    forecast: list[Forecast] = field(default_factory=list)
-    weather_zone: str = "top"
-    snowfall: Snowfall | None = None  # filled in separately, see get_snowfall
+    # Current conditions per weather zone. Most resorts have only "top";
+    # 26 of them also report "bottom".
+    zones: dict[str, Zone]
+    main_zone: str  # the zone fnugg.no shows first (default_weather_zones)
+    forecast: list[Forecast] = field(default_factory=list)  # whole resort
+
+    @property
+    def now(self) -> Zone:
+        """Conditions in the main zone."""
+        return self.zones.get(self.main_zone, EMPTY_ZONE)
+
+    @property
+    def other_zones(self) -> list[str]:
+        return [z for z in self.zones if z != self.main_zone]
 
     @classmethod
     def from_api(cls, src: dict[str, Any]) -> Resort:
@@ -168,12 +217,14 @@ class Resort:
             return out
 
         conditions = src.get("conditions") or {}
-        zone = src.get("default_weather_zones") or "top"
-        combined = conditions.get("combined") or {}
-        now = combined.get(zone) or next(iter(combined.values()), {}) or {}
-        snow = now.get("snow") or {}
-        temp = now.get("temperature") or {}
-        wind = now.get("wind") or {}
+        combined = {
+            name: Zone.from_api(data)
+            for name, data in (conditions.get("combined") or {}).items()
+            if name and isinstance(data, dict)
+        }
+        main = src.get("default_weather_zones") or "top"
+        if main not in combined:
+            main = next(iter(combined), "top")
 
         forecast = []
         for f in (conditions.get("forecast") or {}).get("long_term") or []:
@@ -200,7 +251,7 @@ class Resort:
 
         return cls(
             id=int(src["id"]),
-            name=src.get("name") or f"Resort {src['id']}",
+            name=(src.get("name") or f"Resort {src['id']}").strip(),
             url=SITE_BASE + (src.get("site_path") or "/"),
             latitude=_num(location.get("lat")),
             longitude=_num(location.get("lon")),
@@ -214,28 +265,11 @@ class Resort:
             lifts_count=int(lifts.get("count", len(lift_list))),
             slopes_open=int(slopes.get("open", sum(r.is_open for r in slope_list))),
             slopes_count=int(slopes.get("count", len(slope_list))),
-            snow_depth_slope=_num(snow.get("depth_slope")),
-            snow_depth_terrain=_num(snow.get("depth_terrain")),
-            snow_today=_num(snow.get("today")),
-            snow_week=_num(snow.get("week")),
-            snow_season=_num(snow.get("season")),
-            temperature=_num(temp.get("value")),
-            temp_low=_num(temp.get("minTemperature")),
-            temp_high=_num(temp.get("maxTemperature")),
-            wind_speed=_num(wind.get("mps")),
-            wind_bearing=_num(wind.get("degree")),
-            wind_description=wind.get("speed") or None,
-            precipitation=_num(now.get("precipitation")),
-            pressure=_num(now.get("pressure")),
-            symbol=(now.get("symbol") or {}).get("name") or None,
-            condition_description=now.get("condition_description") or None,
-            powder_alarm=bool(now.get("powder_alarm")),
-            reporter=now.get("reporter") or None,
-            report_updated=_parse_dt(now.get("last_updated")),
             last_updated=_parse_dt(src.get("last_updated")),
             slope_map_url=(src.get("slope_map") or {}).get("image_full") or None,
+            zones=combined,
+            main_zone=main,
             forecast=forecast,
-            weather_zone=zone if zone in combined else next(iter(combined), "top"),
         )
 
 
@@ -274,22 +308,24 @@ class FnuggClient:
         except (KeyError, TypeError, ValueError) as err:
             raise FnuggError(f"Unexpected data for resort {resort_id}: {err}") from err
 
-    async def get_snowfall(self, resort_id: int, zone: str = "top") -> Snowfall:
-        """Snowfall last week / five months, and the latest report with new snow."""
+    async def get_snowfall(
+        self, resort_id: int, zones: list[str]
+    ) -> dict[str, Snowfall]:
+        """Per zone: snowfall last week / five months, and the latest snowfall."""
         data = await self._get(
             "/search",
             {
                 "type": "weather_report",
                 "facet": f"site:{resort_id}",
                 "sort": "last_updated:desc",
-                # Roughly two months of daily reports for one zone.
+                # Roughly two months of daily reports for one zone, one for two.
                 "size": "120",
                 "sourceFields": "zone,last_updated,snow.today",
             },
         )
         if not isinstance(data, dict):
             raise FnuggError(f"Unexpected snowfall data for resort {resort_id}")
-        return Snowfall.from_api(data, zone)
+        return {zone: Snowfall.from_api(data, zone) for zone in zones}
 
     async def search(self, query: str) -> list[SearchHit]:
         data = await self._get(

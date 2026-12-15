@@ -24,15 +24,25 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .api import Resort, Run
+from .api import Resort, Run, Zone
 from .coordinator import FnuggConfigEntry, FnuggCoordinator
-from .entity import FnuggEntity
+from .entity import FnuggEntity, FnuggZoneEntity
 
 
 @dataclass(frozen=True, kw_only=True)
 class FnuggSensorDescription(SensorEntityDescription):
+    """A sensor for the whole resort."""
+
     value_fn: Callable[[Resort], Any]
     attrs_fn: Callable[[Resort], dict[str, Any]] | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class FnuggZoneSensorDescription(SensorEntityDescription):
+    """A sensor for one weather zone (created once per zone the resort reports)."""
+
+    value_fn: Callable[[Zone], Any]
+    attrs_fn: Callable[[Zone], dict[str, Any]] | None = None
 
 
 def _runs_attrs(runs: list[Run], total: int) -> dict[str, Any]:
@@ -55,114 +65,123 @@ def _as_date(value: datetime | None) -> date | None:
     return value.date() if value else None
 
 
-SENSORS: tuple[FnuggSensorDescription, ...] = (
-    FnuggSensorDescription(
+ZONE_SENSORS: tuple[FnuggZoneSensorDescription, ...] = (
+    FnuggZoneSensorDescription(
         key="snow_depth_slope",
         name="Snow depth in slopes",
         icon="mdi:snowflake",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.CENTIMETERS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.snow_depth_slope,
+        value_fn=lambda z: z.snow_depth_slope,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="snow_depth_terrain",
         name="Snow depth off-piste",
         icon="mdi:snowflake",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.CENTIMETERS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.snow_depth_terrain,
+        value_fn=lambda z: z.snow_depth_terrain,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="snow_today",
         name="New snow today",
         icon="mdi:weather-snowy-heavy",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.CENTIMETERS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.snow_today,
+        value_fn=lambda z: z.snow_today,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="snowfall_last_week",
         name="Snowfall last 7 days",
         icon="mdi:weather-snowy-heavy",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.CENTIMETERS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.snowfall.last_week if r.snowfall else None,
+        value_fn=lambda z: z.snowfall.last_week if z.snowfall else None,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="snowfall_last_five_months",
         name="Snowfall last 5 months",
         icon="mdi:weather-snowy-heavy",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.CENTIMETERS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.snowfall.last_five_months if r.snowfall else None,
+        value_fn=lambda z: z.snowfall.last_five_months if z.snowfall else None,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="last_snowfall",
         name="Last snowfall",
         icon="mdi:snowflake-melt",
         device_class=SensorDeviceClass.TIMESTAMP,
-        value_fn=lambda r: r.snowfall.last_snowfall if r.snowfall else None,
-        attrs_fn=lambda r: {
-            "amount_cm": r.snowfall.last_snowfall_amount if r.snowfall else None
+        value_fn=lambda z: z.snowfall.last_snowfall if z.snowfall else None,
+        attrs_fn=lambda z: {
+            "amount_cm": z.snowfall.last_snowfall_amount if z.snowfall else None
         },
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="temperature",
         name="Temperature",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.temperature,
-        attrs_fn=lambda r: {"min": r.temp_low, "max": r.temp_high},
+        value_fn=lambda z: z.temperature,
+        attrs_fn=lambda z: {"min": z.temp_low, "max": z.temp_high},
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="wind_speed",
         name="Wind speed",
         device_class=SensorDeviceClass.WIND_SPEED,
         native_unit_of_measurement=UnitOfSpeed.METERS_PER_SECOND,
         suggested_unit_of_measurement=UnitOfSpeed.METERS_PER_SECOND,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda r: r.wind_speed,
-        attrs_fn=lambda r: {"description": r.wind_description},
+        value_fn=lambda z: z.wind_speed,
+        attrs_fn=lambda z: {"description": z.wind_description},
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="wind_bearing",
         name="Wind direction",
         icon="mdi:compass-outline",
         native_unit_of_measurement=DEGREE,
         entity_registry_enabled_default=False,
-        value_fn=lambda r: r.wind_bearing,
+        value_fn=lambda z: z.wind_bearing,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="precipitation",
         name="Precipitation",
         device_class=SensorDeviceClass.PRECIPITATION,
         native_unit_of_measurement=UnitOfPrecipitationDepth.MILLIMETERS,
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_enabled_default=False,
-        value_fn=lambda r: r.precipitation,
+        value_fn=lambda z: z.precipitation,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="pressure",
         name="Pressure",
         device_class=SensorDeviceClass.ATMOSPHERIC_PRESSURE,
         native_unit_of_measurement=UnitOfPressure.HPA,
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_enabled_default=False,
-        value_fn=lambda r: r.pressure,
+        value_fn=lambda z: z.pressure,
     ),
-    FnuggSensorDescription(
+    FnuggZoneSensorDescription(
         key="conditions",
         name="Conditions",
         icon="mdi:ski",
-        value_fn=lambda r: r.condition_description,
-        attrs_fn=lambda r: {"reporter": r.reporter},
+        value_fn=lambda z: z.condition_description,
+        attrs_fn=lambda z: {"reporter": z.reporter},
     ),
+    FnuggZoneSensorDescription(
+        key="report_updated",
+        name="Last report",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda z: z.report_updated,
+    ),
+)
+
+RESORT_SENSORS: tuple[FnuggSensorDescription, ...] = (
     FnuggSensorDescription(
         key="lifts_open",
         name="Lifts open",
@@ -180,12 +199,6 @@ SENSORS: tuple[FnuggSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda r: r.slopes_open,
         attrs_fn=lambda r: _runs_attrs(r.slopes, r.slopes_count),
-    ),
-    FnuggSensorDescription(
-        key="report_updated",
-        name="Last report",
-        device_class=SensorDeviceClass.TIMESTAMP,
-        value_fn=lambda r: r.report_updated,
     ),
     FnuggSensorDescription(
         key="season_opens",
@@ -210,7 +223,14 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(FnuggSensor(coordinator, d) for d in SENSORS)
+    resort = coordinator.data
+    entities: list[SensorEntity] = [
+        FnuggSensor(coordinator, d) for d in RESORT_SENSORS
+    ]
+    # The main zone first, then any other zone the resort reports (e.g. bottom).
+    for zone in [resort.main_zone, *resort.other_zones]:
+        entities.extend(FnuggZoneSensor(coordinator, d, zone) for d in ZONE_SENSORS)
+    async_add_entities(entities)
 
 
 class FnuggSensor(FnuggEntity, SensorEntity):
@@ -230,3 +250,27 @@ class FnuggSensor(FnuggEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any] | None:
         fn = self.entity_description.attrs_fn
         return fn(self.coordinator.data) if fn else None
+
+
+class FnuggZoneSensor(FnuggZoneEntity, SensorEntity):
+    entity_description: FnuggZoneSensorDescription
+
+    def __init__(
+        self,
+        coordinator: FnuggCoordinator,
+        description: FnuggZoneSensorDescription,
+        zone: str,
+    ) -> None:
+        super().__init__(coordinator, description.key, zone, str(description.name))
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> Any:
+        zone = self.zone_data
+        return self.entity_description.value_fn(zone) if zone else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        fn = self.entity_description.attrs_fn
+        zone = self.zone_data
+        return fn(zone) if fn and zone else None

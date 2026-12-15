@@ -14,7 +14,7 @@ from homeassistant.util import slugify
 
 from .api import Run
 from .coordinator import FnuggConfigEntry, FnuggCoordinator
-from .entity import FnuggEntity
+from .entity import FnuggEntity, FnuggZoneEntity
 
 
 async def async_setup_entry(
@@ -24,10 +24,11 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     resort = coordinator.data
-    entities: list[BinarySensorEntity] = [
-        ResortOpenSensor(coordinator),
-        PowderAlarmSensor(coordinator),
-    ]
+    entities: list[BinarySensorEntity] = [ResortOpenSensor(coordinator)]
+    entities.extend(
+        PowderAlarmSensor(coordinator, zone)
+        for zone in [resort.main_zone, *resort.other_zones]
+    )
     # Lifts and slopes are taken from the first fetch; reload the entry to
     # pick up ones the resort adds later.
     seen: set[str] = set()
@@ -64,16 +65,16 @@ class ResortOpenSensor(FnuggEntity, BinarySensorEntity):
         }
 
 
-class PowderAlarmSensor(FnuggEntity, BinarySensorEntity):
-    _attr_name = "Powder alarm"
+class PowderAlarmSensor(FnuggZoneEntity, BinarySensorEntity):
     _attr_icon = "mdi:snowflake-alert"
 
-    def __init__(self, coordinator: FnuggCoordinator) -> None:
-        super().__init__(coordinator, "powder_alarm")
+    def __init__(self, coordinator: FnuggCoordinator, zone: str) -> None:
+        super().__init__(coordinator, "powder_alarm", zone, "Powder alarm")
 
     @property
-    def is_on(self) -> bool:
-        return self.coordinator.data.powder_alarm
+    def is_on(self) -> bool | None:
+        zone = self.zone_data
+        return zone.powder_alarm if zone else None
 
 
 class RunSensor(FnuggEntity, BinarySensorEntity):

@@ -21,3 +21,13 @@ def gausta_json() -> dict:
 @pytest.fixture
 def gausta_reports_json() -> dict:
     return json.loads((FIXTURE.parent / "gausta_weather_reports.json").read_text())
+
+
+@pytest.fixture
+def trysil_json() -> dict:
+    return json.loads((FIXTURE.parent / "trysil.json").read_text())
+
+
+@pytest.fixture
+def trysil_reports_json() -> dict:
+    return json.loads((FIXTURE.parent / "trysil_weather_reports.json").read_text())

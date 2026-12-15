@@ -38,6 +38,16 @@ Entity ids start with the resort's name, written below as `<resort>` (for exampl
 | `binary_sensor.<resort>_<lift>` | One per lift (running / not running). **Disabled by default**: enable the ones you care about |
 | `binary_sensor.<resort>_<slope>` | One per slope (open / closed). **Disabled by default**: enable the ones you care about |
 
+### Resorts with top and bottom reports
+
+About 26 resorts (Trysil, Hemsedal, Hafjell, Geilo and others) report conditions separately for the top and the bottom of the mountain, and the two can differ a lot. For those resorts:
+
+- The entities above show the resort's main zone, the one fnugg.no shows first (usually the top).
+- The other zone gets its own set, with the zone in the name: `sensor.<resort>_bottom_snow_depth_in_slopes`, `sensor.<resort>_bottom_temperature`, `binary_sensor.<resort>_bottom_powder_alarm`, `weather.<resort>_bottom`, and so on. (For the few resorts whose main zone is the bottom, the extra set is called `top` instead.)
+- Snow, snowfall, weather, conditions and powder alarm are per zone. Lifts, slopes, opening status and the forecast are for the whole resort, so they appear once. Only the main weather entity has the forecast.
+
+Resorts with a single report don't get any extra entities.
+
 To enable a lift or slope sensor, open the resort's device page, find it under the hidden entities, and turn it on.
 
 Also available but disabled by default: wind direction, precipitation, pressure, season opening and closing dates.

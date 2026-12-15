@@ -177,3 +177,48 @@ def test_snowfall_two_zones():
     assert top.last_snowfall_amount == 10
     bottom = Snowfall.from_api(data, "bottom")
     assert bottom.last_week == 12 and bottom.last_snowfall_amount == 3
+
+
+async def test_two_zone_resort(hass: HomeAssistant, aioclient_mock, trysil_json, trysil_reports_json):
+    """Trysil reports top (main) and bottom: both get their own entities."""
+    aioclient_mock.get(f"{API}/get/resort/2", json=trysil_json)
+    aioclient_mock.get(f"{API}/search", json=trysil_reports_json)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="2", data={CONF_RESORT_ID: 2})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    def state(eid):
+        s = hass.states.get(eid)
+        assert s is not None, f"{eid} missing; have {sorted(hass.states.async_entity_ids())}"
+        return s
+
+    p = "skistar_trysil"
+    # Main zone (top) keeps the plain names.
+    assert state(f"sensor.{p}_snow_depth_in_slopes").state == "23.0"
+    assert state(f"sensor.{p}_temperature").state == "-5.0"
+    assert state(f"sensor.{p}_wind_speed").state == "16.0"
+    # Bottom zone gets its own, prefixed set.
+    assert state(f"sensor.{p}_bottom_snow_depth_in_slopes").state == "75.0"
+    assert state(f"sensor.{p}_bottom_snow_depth_off_piste").state == "25.0"
+    assert state(f"sensor.{p}_bottom_temperature").state == "-3.0"
+    assert state(f"sensor.{p}_bottom_wind_speed").state == "2.0"
+    assert state(f"sensor.{p}_bottom_snowfall_last_7_days").state == "19.0"
+    assert state(f"sensor.{p}_bottom_last_snowfall").state == "2026-12-15T06:53:34+00:00"
+    assert state(f"sensor.{p}_last_snowfall").state == "2026-12-15T06:52:49+00:00"
+    assert state(f"binary_sensor.{p}_bottom_powder_alarm").state == "off"
+    assert state(f"sensor.{p}_bottom_temperature").attributes["friendly_name"] == (
+        "SkiStar Trysil Bottom temperature")
+    # Resort-wide sensors are not duplicated.
+    assert state(f"sensor.{p}_lifts_open").attributes["total"] == 40
+    assert hass.states.get(f"sensor.{p}_bottom_lifts_open") is None
+
+    top = state(f"weather.{p}")
+    bottom = state(f"weather.{p}_bottom")
+    assert top.attributes["temperature"] == -5 and bottom.attributes["temperature"] == -3
+    assert top.attributes["supported_features"] == 1  # daily forecast
+    assert bottom.attributes.get("supported_features", 0) == 0
+
+    reg = er.async_get(hass)
+    assert reg.async_get(f"sensor.{p}_temperature").unique_id == "2_temperature"
+    assert reg.async_get(f"sensor.{p}_bottom_temperature").unique_id == "2_bottom_temperature"
