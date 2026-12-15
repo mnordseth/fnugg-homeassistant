@@ -1,0 +1,23 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Legg til et skianlegg fra fnugg",
+        "description": "Skriv navnet på anlegget (eller en del av det), eller fnugg-id-en. Gausta er 14.",
+        "data": { "resort": "Anleggsnavn eller id" }
+      },
+      "pick": {
+        "title": "Velg anlegg",
+        "description": "Flere anlegg passet til søket.",
+        "data": { "resort_id": "Anlegg" }
+      }
+    },
+    "error": {
+      "not_found": "Fant ikke noe anlegg. Sjekk navnet eller id-en.",
+      "cannot_connect": "Kunne ikke nå api.fnugg.no."
+    },
+    "abort": {
+      "already_configured": "Dette anlegget er allerede lagt til."
+    }
+  }
+}

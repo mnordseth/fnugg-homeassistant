@@ -1,0 +1,23 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a ski resort from fnugg",
+        "description": "Type the resort's name (or part of it), or its fnugg id. Gausta is 14.",
+        "data": { "resort": "Resort name or id" }
+      },
+      "pick": {
+        "title": "Choose the resort",
+        "description": "More than one resort matched your search.",
+        "data": { "resort_id": "Resort" }
+      }
+    },
+    "error": {
+      "not_found": "No resort matched. Check the name or id.",
+      "cannot_connect": "Could not reach api.fnugg.no."
+    },
+    "abort": {
+      "already_configured": "This resort is already added."
+    }
+  }
+}

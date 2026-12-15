@@ -1,0 +1,241 @@
+"""Small async client for the public fnugg.no API (no Home Assistant imports)."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+
+import aiohttp
+
+from .const import API_BASE, SITE_BASE
+
+TIMEOUT = aiohttp.ClientTimeout(total=20)
+
+
+class FnuggError(Exception):
+    """The API could not be reached or returned something unexpected."""
+
+
+class FnuggNotFound(FnuggError):
+    """No resort with that id."""
+
+
+def _parse_dt(value: Any) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _num(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+@dataclass(slots=True)
+class Run:
+    """A lift or a slope."""
+
+    name: str
+    is_open: bool
+    difficulty: str | None
+
+
+@dataclass(slots=True)
+class Forecast:
+    """One forecast period (fnugg gives one per day, at 12:00 UTC)."""
+
+    time: datetime | None
+    symbol: str | None
+    temperature: float | None
+    temp_low: float | None
+    temp_high: float | None
+    precipitation: float | None
+    wind_speed: float | None
+    wind_bearing: float | None
+
+
+@dataclass(slots=True)
+class Resort:
+    """The parts of a fnugg resort record the integration uses."""
+
+    id: int
+    name: str
+    url: str
+    latitude: float | None
+    longitude: float | None
+    is_open: bool
+    opening_date: datetime | None
+    closing_date: datetime | None
+    opening_hours: dict[str, Any]
+    lifts: list[Run]
+    slopes: list[Run]
+    lifts_open: int
+    lifts_count: int
+    slopes_open: int
+    slopes_count: int
+    # Current conditions ("combined": resort's own report merged with yr.no).
+    snow_depth_slope: float | None
+    snow_depth_terrain: float | None
+    snow_today: float | None
+    snow_week: float | None
+    snow_season: float | None
+    temperature: float | None
+    temp_low: float | None
+    temp_high: float | None
+    wind_speed: float | None
+    wind_bearing: float | None
+    wind_description: str | None
+    precipitation: float | None
+    pressure: float | None
+    symbol: str | None
+    condition_description: str | None
+    powder_alarm: bool
+    reporter: str | None
+    report_updated: datetime | None
+    last_updated: datetime | None
+    slope_map_url: str | None
+    forecast: list[Forecast] = field(default_factory=list)
+
+    @classmethod
+    def from_api(cls, src: dict[str, Any]) -> Resort:
+        """Build from the `_source` object of /get/resort/<id>."""
+
+        def runs(block: dict[str, Any] | None) -> list[Run]:
+            out = []
+            for item in (block or {}).get("list") or []:
+                diff = item.get("slope_difficulty")
+                out.append(
+                    Run(
+                        name=str(item.get("name", "")).strip(),
+                        # status comes as the string "1"/"0"
+                        is_open=str(item.get("status")) == "1",
+                        difficulty=None if diff in (None, "", "uknown", "unknown") else diff,
+                    )
+                )
+            return out
+
+        conditions = src.get("conditions") or {}
+        zone = src.get("default_weather_zones") or "top"
+        combined = conditions.get("combined") or {}
+        now = combined.get(zone) or next(iter(combined.values()), {}) or {}
+        snow = now.get("snow") or {}
+        temp = now.get("temperature") or {}
+        wind = now.get("wind") or {}
+
+        forecast = []
+        for f in (conditions.get("forecast") or {}).get("long_term") or []:
+            ft = f.get("temperature") or {}
+            fw = f.get("wind") or {}
+            forecast.append(
+                Forecast(
+                    time=_parse_dt((f.get("period") or {}).get("from")),
+                    symbol=(f.get("symbol") or {}).get("name") or None,
+                    temperature=_num(ft.get("value")),
+                    temp_low=_num(ft.get("minTemperature")),
+                    temp_high=_num(ft.get("maxTemperature")),
+                    precipitation=_num(f.get("precipitation")),
+                    wind_speed=_num(fw.get("mps")),
+                    wind_bearing=_num(fw.get("degree")),
+                )
+            )
+
+        lifts = src.get("lifts") or {}
+        slopes = src.get("slopes") or {}
+        location = src.get("location") or {}
+        lift_list = runs(lifts)
+        slope_list = runs(slopes)
+
+        return cls(
+            id=int(src["id"]),
+            name=src.get("name") or f"Resort {src['id']}",
+            url=SITE_BASE + (src.get("site_path") or "/"),
+            latitude=_num(location.get("lat")),
+            longitude=_num(location.get("lon")),
+            is_open=bool(src.get("resort_open")),
+            opening_date=_parse_dt(src.get("resort_opening_date")),
+            closing_date=_parse_dt(src.get("resort_closing_date")),
+            opening_hours=src.get("opening_hours") or {},
+            lifts=lift_list,
+            slopes=slope_list,
+            lifts_open=int(lifts.get("open", sum(r.is_open for r in lift_list))),
+            lifts_count=int(lifts.get("count", len(lift_list))),
+            slopes_open=int(slopes.get("open", sum(r.is_open for r in slope_list))),
+            slopes_count=int(slopes.get("count", len(slope_list))),
+            snow_depth_slope=_num(snow.get("depth_slope")),
+            snow_depth_terrain=_num(snow.get("depth_terrain")),
+            snow_today=_num(snow.get("today")),
+            snow_week=_num(snow.get("week")),
+            snow_season=_num(snow.get("season")),
+            temperature=_num(temp.get("value")),
+            temp_low=_num(temp.get("minTemperature")),
+            temp_high=_num(temp.get("maxTemperature")),
+            wind_speed=_num(wind.get("mps")),
+            wind_bearing=_num(wind.get("degree")),
+            wind_description=wind.get("speed") or None,
+            precipitation=_num(now.get("precipitation")),
+            pressure=_num(now.get("pressure")),
+            symbol=(now.get("symbol") or {}).get("name") or None,
+            condition_description=now.get("condition_description") or None,
+            powder_alarm=bool(now.get("powder_alarm")),
+            reporter=now.get("reporter") or None,
+            report_updated=_parse_dt(now.get("last_updated")),
+            last_updated=_parse_dt(src.get("last_updated")),
+            slope_map_url=(src.get("slope_map") or {}).get("image_full") or None,
+            forecast=forecast,
+        )
+
+
+@dataclass(slots=True)
+class SearchHit:
+    id: int
+    name: str
+
+
+class FnuggClient:
+    """Talks to api.fnugg.no."""
+
+    def __init__(self, session: aiohttp.ClientSession) -> None:
+        self._session = session
+
+    async def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
+        try:
+            async with self._session.get(
+                f"{API_BASE}{path}", params=params, timeout=TIMEOUT
+            ) as resp:
+                if resp.status == 404:
+                    raise FnuggNotFound(path)
+                resp.raise_for_status()
+                return await resp.json(content_type=None)
+        except FnuggError:
+            raise
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as err:
+            raise FnuggError(f"Error fetching {path}: {err}") from err
+
+    async def get_resort(self, resort_id: int) -> Resort:
+        data = await self._get(f"/get/resort/{resort_id}")
+        if not isinstance(data, dict) or not data.get("found") or "_source" not in data:
+            raise FnuggNotFound(str(resort_id))
+        try:
+            return Resort.from_api(data["_source"])
+        except (KeyError, TypeError, ValueError) as err:
+            raise FnuggError(f"Unexpected data for resort {resort_id}: {err}") from err
+
+    async def search(self, query: str) -> list[SearchHit]:
+        data = await self._get(
+            "/search", {"q": query, "size": "50", "sourceFields": "id,name"}
+        )
+        hits = ((data or {}).get("hits") or {}).get("hits") or []
+        return [
+            SearchHit(id=int(h["_source"]["id"]), name=h["_source"]["name"])
+            for h in hits
+            if "_source" in h
+        ]

@@ -1,0 +1,60 @@
+# fnugg for Home Assistant
+
+Snow, weather, and lift and slope status for Norwegian ski resorts, from the open [fnugg.no](https://fnugg.no) API (`api.fnugg.no`). It works for every resort listed on fnugg (126 of them), not just Gausta.
+
+> Vær- og føredata er levert av fnugg, Yr, Meteorologisk institutt og NRK.
+> ([fnugg's terms for using the data](https://fnugg.no/artikler/api/))
+
+## Install
+
+**Manually:** copy `custom_components/fnugg` into your Home Assistant `config/custom_components/` folder, then restart Home Assistant.
+
+**HACS:** in HACS → ⋮ → Custom repositories, add `https://github.com/mnordseth/fnugg-homeassistant` (type *Integration*), install **fnugg**, then restart Home Assistant.
+
+Then go to **Settings → Devices & services → Add integration → fnugg**. Type a resort name (or part of one, such as `gaus`) or its fnugg id (Gausta is `14`). You can add several resorts, and each one becomes its own device.
+
+## Entities (example for Gausta)
+
+| Entity | What it shows |
+|---|---|
+| `weather.gausta_skisenter` | Current conditions and the 5-day forecast from yr.no |
+| `sensor.…_snow_depth_in_slopes` / `…_off_piste` | Snow depth, cm |
+| `sensor.…_new_snow_today` | New snow, cm |
+| `sensor.…_temperature`, `…_wind_speed` | Current temperature (°C) and wind (m/s) |
+| `sensor.…_conditions` | The resort's own text report, e.g. "Deilig vårsnø" (lovely spring snow) |
+| `sensor.…_lifts_open` / `…_slopes_open` | Number open. Attributes list which ones are open and closed, plus open slopes by difficulty |
+| `sensor.…_last_report` | When the resort last reported |
+| `binary_sensor.…_open` | Whether the resort is open. Attributes include opening hours and the slope map |
+| `binary_sensor.…_powder_alarm` | fnugg's powder alarm |
+| `binary_sensor.…_<lift>` | One per lift (running / not running) |
+| `binary_sensor.…_<slope>` | One per slope (open / closed). **Disabled by default**: enable the ones you care about |
+
+Also available but disabled by default: new snow this week, wind direction, precipitation, pressure, season opening and closing dates.
+
+The data refreshes every 30 minutes. Lifts and slopes are read when the integration starts, so reload it if the resort adds new ones.
+
+## Example automation
+
+```yaml
+automation:
+  - alias: "Powder at Gausta"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.gausta_skisenter_powder_alarm
+        to: "on"
+    actions:
+      - action: notify.notify
+        data:
+          message: >
+            Powder alarm at Gausta! {{ states('sensor.gausta_skisenter_new_snow_today') }} cm new snow,
+            {{ states('sensor.gausta_skisenter_lifts_open') }} lifts open.
+```
+
+## Development
+
+```bash
+uv venv --python 3.13 && uv pip install -r requirements_test.txt
+.venv/bin/python -m pytest
+```
+
+The tests use a real Gausta response saved in `tests/fixtures/gausta.json`.
