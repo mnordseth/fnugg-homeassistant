@@ -64,8 +64,9 @@ async def test_flow_already_configured(hass: HomeAssistant, aioclient_mock, gaus
     assert result["reason"] == "already_configured"
 
 
-async def test_entities(hass: HomeAssistant, aioclient_mock, gausta_json):
+async def test_entities(hass: HomeAssistant, aioclient_mock, gausta_json, gausta_reports_json):
     aioclient_mock.get(f"{API}/get/resort/14", json=gausta_json)
+    aioclient_mock.get(f"{API}/search", json=gausta_reports_json)
     entry = MockConfigEntry(domain=DOMAIN, unique_id="14", data={CONF_RESORT_ID: 14})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -90,6 +91,11 @@ async def test_entities(hass: HomeAssistant, aioclient_mock, gausta_json):
     assert slopes.state == "18"
     assert slopes.attributes["open_by_difficulty"]["black"] == "2/6"
     assert state("sensor.gausta_skisenter_last_report").state == "2026-12-15T06:45:26+00:00"
+    assert state("sensor.gausta_skisenter_snowfall_last_7_days").state == "9.0"
+    assert state("sensor.gausta_skisenter_snowfall_last_5_months").state == "9.0"
+    last = state("sensor.gausta_skisenter_last_snowfall")
+    assert last.state == "2026-12-15T06:45:26+00:00"
+    assert last.attributes["amount_cm"] == 4
     assert state("binary_sensor.gausta_skisenter_open").state == "on"
     assert state("binary_sensor.gausta_skisenter_powder_alarm").state == "off"
     assert state("sensor.gausta_skisenter_temperature").attributes["attribution"] == ATTRIBUTION
@@ -140,3 +146,34 @@ def test_condition_mapping():
     assert to_condition("RainThunder") == "lightning-rainy"
     assert to_condition("Fog") == "fog"
     assert to_condition(None) is None
+
+
+async def test_snowfall_failure_keeps_other_data(hass: HomeAssistant, aioclient_mock, gausta_json):
+    aioclient_mock.get(f"{API}/get/resort/14", json=gausta_json)
+    aioclient_mock.get(f"{API}/search", status=500)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id="14", data={CONF_RESORT_ID: 14})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.gausta_skisenter_snow_depth_in_slopes").state == "80.0"
+    assert hass.states.get("sensor.gausta_skisenter_snowfall_last_7_days").state == "unknown"
+    assert hass.states.get("sensor.gausta_skisenter_last_snowfall").state == "unknown"
+
+
+def test_snowfall_two_zones():
+    from custom_components.fnugg.api import Snowfall
+    data = {
+        "aggregations": {"snowfall_last_week": {"zone": {"buckets": [
+            {"key": "top", "sum": {"value": 19}}, {"key": "bottom", "sum": {"value": 12}}]}}},
+        "hits": {"hits": [
+            {"_source": {"zone": "bottom", "last_updated": "2026-12-15T07:00:00Z", "snow": {"today": 3}}},
+            {"_source": {"zone": "top", "last_updated": "2026-12-14T07:00:00Z", "snow": {"today": 10}}},
+            {"_source": {"zone": "top", "last_updated": "2026-12-15T07:00:00Z", "snow": {"today": 0}}},
+        ]},
+    }
+    top = Snowfall.from_api(data, "top")
+    assert top.last_week == 19 and top.last_five_months is None
+    assert top.last_snowfall.isoformat() == "2026-12-14T07:00:00+00:00"
+    assert top.last_snowfall_amount == 10
+    bottom = Snowfall.from_api(data, "bottom")
+    assert bottom.last_week == 12 and bottom.last_snowfall_amount == 3

@@ -64,6 +64,48 @@ class Forecast:
 
 
 @dataclass(slots=True)
+class Snowfall:
+    """New-snow history from the resort's daily weather reports."""
+
+    last_week: float | None  # cm, same as "Siste uke" on fnugg.no
+    last_five_months: float | None  # cm
+    last_snowfall: datetime | None  # time of the latest report with new snow
+    last_snowfall_amount: float | None  # cm reported then
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any], zone: str) -> Snowfall:
+        """Build from /search?type=weather_report for one resort."""
+        aggs = data.get("aggregations") or {}
+
+        def total(key: str) -> float | None:
+            buckets = ((aggs.get(key) or {}).get("zone") or {}).get("buckets") or []
+            bucket = next((b for b in buckets if b.get("key") == zone), None)
+            if bucket is None and buckets:
+                bucket = buckets[0]
+            return _num(((bucket or {}).get("sum") or {}).get("value"))
+
+        reports = [
+            h.get("_source") or {} for h in ((data.get("hits") or {}).get("hits") or [])
+        ]
+        zones = {r.get("zone") for r in reports}
+        if zone in zones:
+            reports = [r for r in reports if r.get("zone") == zone]
+        latest: tuple[datetime, float] | None = None
+        for r in reports:
+            amount = _num((r.get("snow") or {}).get("today"))
+            when = _parse_dt(r.get("last_updated"))
+            if amount and amount > 0 and when and (latest is None or when > latest[0]):
+                latest = (when, amount)
+
+        return cls(
+            last_week=total("snowfall_last_week"),
+            last_five_months=total("snowfall_last_five_months"),
+            last_snowfall=latest[0] if latest else None,
+            last_snowfall_amount=latest[1] if latest else None,
+        )
+
+
+@dataclass(slots=True)
 class Resort:
     """The parts of a fnugg resort record the integration uses."""
 
@@ -104,6 +146,8 @@ class Resort:
     last_updated: datetime | None
     slope_map_url: str | None
     forecast: list[Forecast] = field(default_factory=list)
+    weather_zone: str = "top"
+    snowfall: Snowfall | None = None  # filled in separately, see get_snowfall
 
     @classmethod
     def from_api(cls, src: dict[str, Any]) -> Resort:
@@ -191,6 +235,7 @@ class Resort:
             last_updated=_parse_dt(src.get("last_updated")),
             slope_map_url=(src.get("slope_map") or {}).get("image_full") or None,
             forecast=forecast,
+            weather_zone=zone if zone in combined else next(iter(combined), "top"),
         )
 
 
@@ -228,6 +273,23 @@ class FnuggClient:
             return Resort.from_api(data["_source"])
         except (KeyError, TypeError, ValueError) as err:
             raise FnuggError(f"Unexpected data for resort {resort_id}: {err}") from err
+
+    async def get_snowfall(self, resort_id: int, zone: str = "top") -> Snowfall:
+        """Snowfall last week / five months, and the latest report with new snow."""
+        data = await self._get(
+            "/search",
+            {
+                "type": "weather_report",
+                "facet": f"site:{resort_id}",
+                "sort": "last_updated:desc",
+                # Roughly two months of daily reports for one zone.
+                "size": "120",
+                "sourceFields": "zone,last_updated,snow.today",
+            },
+        )
+        if not isinstance(data, dict):
+            raise FnuggError(f"Unexpected snowfall data for resort {resort_id}")
+        return Snowfall.from_api(data, zone)
 
     async def search(self, query: str) -> list[SearchHit]:
         data = await self._get(

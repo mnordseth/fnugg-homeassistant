@@ -16,3 +16,8 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 @pytest.fixture
 def gausta_json() -> dict:
     return json.loads(FIXTURE.read_text())
+
+
+@pytest.fixture
+def gausta_reports_json() -> dict:
+    return json.loads((FIXTURE.parent / "gausta_weather_reports.json").read_text())

@@ -35,6 +35,15 @@ class FnuggCoordinator(DataUpdateCoordinator[Resort]):
 
     async def _async_update_data(self) -> Resort:
         try:
-            return await self.client.get_resort(self.resort_id)
+            resort = await self.client.get_resort(self.resort_id)
         except FnuggError as err:
             raise UpdateFailed(str(err)) from err
+        # Snowfall history is a second request; if only it fails, keep the
+        # rest of the data and leave the snowfall sensors unknown.
+        try:
+            resort.snowfall = await self.client.get_snowfall(
+                self.resort_id, resort.weather_zone
+            )
+        except FnuggError as err:
+            _LOGGER.debug("Snowfall history for %s unavailable: %s", self.resort_id, err)
+        return resort

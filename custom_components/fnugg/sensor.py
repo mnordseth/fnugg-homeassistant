@@ -84,14 +84,32 @@ SENSORS: tuple[FnuggSensorDescription, ...] = (
         value_fn=lambda r: r.snow_today,
     ),
     FnuggSensorDescription(
-        key="snow_week",
-        name="New snow this week",
+        key="snowfall_last_week",
+        name="Snowfall last 7 days",
         icon="mdi:weather-snowy-heavy",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.CENTIMETERS,
         state_class=SensorStateClass.MEASUREMENT,
-        entity_registry_enabled_default=False,
-        value_fn=lambda r: r.snow_week,
+        value_fn=lambda r: r.snowfall.last_week if r.snowfall else None,
+    ),
+    FnuggSensorDescription(
+        key="snowfall_last_five_months",
+        name="Snowfall last 5 months",
+        icon="mdi:weather-snowy-heavy",
+        device_class=SensorDeviceClass.DISTANCE,
+        native_unit_of_measurement=UnitOfLength.CENTIMETERS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda r: r.snowfall.last_five_months if r.snowfall else None,
+    ),
+    FnuggSensorDescription(
+        key="last_snowfall",
+        name="Last snowfall",
+        icon="mdi:snowflake-melt",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda r: r.snowfall.last_snowfall if r.snowfall else None,
+        attrs_fn=lambda r: {
+            "amount_cm": r.snowfall.last_snowfall_amount if r.snowfall else None
+        },
     ),
     FnuggSensorDescription(
         key="temperature",

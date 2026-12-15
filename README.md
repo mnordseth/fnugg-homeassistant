@@ -26,6 +26,9 @@ Entity ids start with the resort's name, written below as `<resort>` (for exampl
 | `weather.<resort>` | Current conditions and the 5-day forecast from yr.no |
 | `sensor.<resort>_snow_depth_in_slopes` / `…_off_piste` | Snow depth, cm |
 | `sensor.<resort>_new_snow_today` | New snow, cm |
+| `sensor.<resort>_snowfall_last_7_days` | New snow over the last 7 days, cm ("Siste uke" on fnugg). Unknown if the resort hasn't reported in that time |
+| `sensor.<resort>_snowfall_last_5_months` | New snow over the last 5 months, cm: roughly the season so far |
+| `sensor.<resort>_last_snowfall` | When the resort last reported new snow. The `amount_cm` attribute says how much |
 | `sensor.<resort>_temperature`, `…_wind_speed` | Current temperature (°C) and wind (m/s) |
 | `sensor.<resort>_conditions` | The resort's own short text report on snow conditions |
 | `sensor.<resort>_lifts_open` / `…_slopes_open` | Number open. Attributes list which ones are open and closed, plus open slopes by difficulty |
@@ -37,7 +40,7 @@ Entity ids start with the resort's name, written below as `<resort>` (for exampl
 
 To enable a lift or slope sensor, open the resort's device page, find it under the hidden entities, and turn it on.
 
-Also available but disabled by default: new snow this week, wind direction, precipitation, pressure, season opening and closing dates.
+Also available but disabled by default: wind direction, precipitation, pressure, season opening and closing dates.
 
 The integration shows the fnugg icon in Home Assistant 2026.3 and later. The data refreshes every 30 minutes. Lifts and slopes are read when the integration starts, so reload it if the resort adds new ones.
 
